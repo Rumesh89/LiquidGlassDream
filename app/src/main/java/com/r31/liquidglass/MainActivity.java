@@ -25,6 +25,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.*;
 import java.io.File;
 import java.io.FileOutputStream;
