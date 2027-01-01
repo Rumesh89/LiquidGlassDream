@@ -54,12 +54,31 @@ public class MainActivity extends Activity {
         root.setPadding(34, 24, 34, 24);
         root.setBackgroundColor(Color.rgb(5, 10, 23));
 
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView title = new TextView(this);
         title.setText("LIQUID GLASS");
         title.setTextSize(30);
         title.setTextColor(Color.WHITE);
         title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button screenSaver = new Button(this);
+        screenSaver.setText("GO TO SCREEN SAVER");
+        screenSaver.setAllCaps(false);
+        screenSaver.setTextSize(13);
+        screenSaver.setFocusable(true);
+        screenSaver.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_DREAM_SETTINGS));
+            } catch (Exception e) {
+                status.setText("Screen saver settings are not available on this TV.");
+            }
+        });
+        header.addView(screenSaver, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(header);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("WALLPAPER MANAGER");
