@@ -21,6 +21,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -311,6 +312,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    private GradientDrawable roundedBackground(int fill, int strokeColor, int strokeWidth, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(radius);
+        shape.setStroke(strokeWidth, strokeColor);
+        return shape;
+    }
+
+    private Button createWallpaperAction(String label, boolean primary, LinearLayout.LayoutParams params) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(15);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setTextColor(Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(8, 0, 8, 0);
+        button.setFocusable(true);
+        button.setFocusableInTouchMode(false);
+        button.setMinHeight(54);
+        button.setBackground(roundedBackground(
+            primary ? 0xFF174D70 : 0xFF252F40,
+            primary ? 0xFF3BAFE8 : 0xFF53647A, 2, 14));
+        button.setOnFocusChangeListener((view, focused) -> {
+            button.setBackground(roundedBackground(
+                focused ? 0xFF176B91 : (primary ? 0xFF174D70 : 0xFF252F40),
+                focused ? 0xFFB7F0FF : (primary ? 0xFF3BAFE8 : 0xFF53647A),
+                focused ? 4 : 2, 14));
+            button.setScaleX(focused ? 1.04f : 1.0f);
+            button.setScaleY(focused ? 1.04f : 1.0f);
+        });
+        button.setLayoutParams(params);
+        return button;
+    }
+
     private void loadGallery() {
         gallery.removeAllViews();
         File[] files = wallpaperDir.listFiles((dir, name) -> {
@@ -327,41 +363,92 @@ public class MainActivity extends Activity {
         Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
         String selected = getSharedPreferences("settings", MODE_PRIVATE)
             .getString("wallpaper_file", null);
-        status.setText(files.length + " saved wallpaper(s).");
+        status.setText(files.length + " saved wallpaper(s)  •  Select an action with your remote");
 
         for (File file : files) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(10, 10, 10, 10);
-            row.setFocusable(true);
-            row.setBackgroundResource(android.R.drawable.list_selector_background);
+            boolean isSelected = file.getName().equals(selected);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(16, 14, 16, 14);
+            card.setBackground(roundedBackground(
+                0xFF111D2D, isSelected ? 0xFF46C8FF : 0xFF34465D,
+                isSelected ? 3 : 1, 18));
+            card.setFocusable(false);
+            card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.HORIZONTAL);
+            details.setGravity(Gravity.CENTER_VERTICAL);
+            details.setFocusable(false);
 
             ImageView preview = new ImageView(this);
-            preview.setLayoutParams(new LinearLayout.LayoutParams(150, 90));
+            preview.setLayoutParams(new LinearLayout.LayoutParams(148, 88));
             preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            preview.setFocusable(false);
             Bitmap thumbnail = createThumbnail(file);
             if (thumbnail != null) preview.setImageBitmap(thumbnail);
-            row.addView(preview);
+            else preview.setBackgroundColor(0xFF26364A);
+            details.addView(preview);
+
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setPadding(16, 0, 8, 0);
+            labels.setFocusable(false);
 
             TextView name = new TextView(this);
-            name.setText(file.getName() + (file.getName().equals(selected) ? "\nCURRENT WALLPAPER" : ""));
+            name.setText(file.getName());
             name.setTextColor(Color.WHITE);
-            name.setTextSize(14);
-            name.setPadding(14, 0, 8, 0);
-            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            name.setTextSize(17);
+            name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            name.setFocusable(false);
+            labels.addView(name);
 
-            Button set = new Button(this);
-            set.setText(file.getName().equals(selected) ? "ACTIVE" : "SET");
-            set.setOnClickListener(v -> selectWallpaper(file));
-            row.addView(set);
+            TextView state = new TextView(this);
+            state.setText(isSelected ? "✓  CURRENT SCREENSAVER WALLPAPER" : "SAVED WALLPAPER");
+            state.setTextColor(isSelected ? 0xFF73D8FF : 0xFF9EB2C9);
+            state.setTextSize(12);
+            state.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            state.setPadding(0, 6, 0, 0);
+            state.setFocusable(false);
+            labels.addView(state);
 
-            Button delete = new Button(this);
-            delete.setText("DELETE");
+            details.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(details);
+
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            actions.setPadding(0, 12, 0, 0);
+
+            Button set = createWallpaperAction(
+                isSelected ? "✓  ACTIVE" : "SET WALLPAPER", true,
+                new LinearLayout.LayoutParams(0, 54, 1));
+            set.setOnClickListener(v -> {
+                if (isSelected) status.setText("This wallpaper is already active.");
+                else selectWallpaper(file);
+            });
+            actions.addView(set);
+
+            LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(0, 54, 1);
+            deleteParams.setMargins(12, 0, 0, 0);
+            Button delete = createWallpaperAction("DELETE", false, deleteParams);
             delete.setOnClickListener(v -> confirmDelete(file));
-            row.addView(delete);
+            actions.addView(delete);
 
-            gallery.addView(row, new LinearLayout.LayoutParams(-1, 116));
+            card.addView(actions);
+
+            card.setOnFocusChangeListener((view, focused) -> card.setBackground(
+                roundedBackground(0xFF111D2D,
+                    focused ? 0xFF73D8FF : (isSelected ? 0xFF46C8FF : 0xFF34465D),
+                    focused ? 4 : (isSelected ? 3 : 1), 18)));
+
+            LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            cardParams.setMargins(0, 0, 0, 14);
+            gallery.addView(card, cardParams);
         }
     }
 
