@@ -226,45 +226,57 @@ public class GlassDreamService extends DreamService {
         }
 
         private void drawWallpaper(Canvas c, float w, float h) {
-            String uri = GlassDreamService.this
-                .getSharedPreferences("settings", MODE_PRIVATE)
-                .getString("wallpaper_uri", null);
+            android.content.SharedPreferences prefs =
+                GlassDreamService.this.getSharedPreferences("settings", MODE_PRIVATE);
+            String fileName = prefs.getString("wallpaper_file", null);
+            String uri = prefs.getString("wallpaper_uri", null);
+            String selectionKey = fileName != null ? "file:" + fileName :
+                (uri == null ? "" : "uri:" + uri);
 
-            if (!java.util.Objects.equals(uri, loadedWallpaper)) {
+            if (!java.util.Objects.equals(selectionKey, loadedWallpaper)) {
                 if (wallpaper != null) {
                     wallpaper.recycle();
                     wallpaper = null;
                 }
-                loadedWallpaper = uri == null ? "" : uri;
+                loadedWallpaper = selectionKey;
 
-                if (uri != null) {
-                    try {
+                try {
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+
+                    if (fileName != null) {
+                        // Wallpaper imports are copied into app-private storage.
+                        java.io.File saved = new java.io.File(
+                            getFilesDir(), "wallpapers/" + fileName);
+                        BitmapFactory.decodeFile(saved.getAbsolutePath(), bounds);
+                    } else if (uri != null) {
                         android.net.Uri imageUri = android.net.Uri.parse(uri);
-
-                        BitmapFactory.Options bounds = new BitmapFactory.Options();
-                        bounds.inJustDecodeBounds = true;
-
-                        java.io.InputStream first =
-                            getContentResolver().openInputStream(imageUri);
-                        BitmapFactory.decodeStream(first, null, bounds);
-                        if (first != null) first.close();
-
-                        BitmapFactory.Options options = new BitmapFactory.Options();
-                        options.inSampleSize = 1;
-
-                        while (bounds.outWidth / options.inSampleSize > w * 2 ||
-                               bounds.outHeight / options.inSampleSize > h * 2) {
-                            options.inSampleSize *= 2;
+                        try (java.io.InputStream first =
+                            getContentResolver().openInputStream(imageUri)) {
+                            BitmapFactory.decodeStream(first, null, bounds);
                         }
-
-                        java.io.InputStream second =
-                            getContentResolver().openInputStream(imageUri);
-                        wallpaper = BitmapFactory.decodeStream(second, null, options);
-                        if (second != null) second.close();
-
-                    } catch (Exception e) {
-                        wallpaper = null;
                     }
+
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inSampleSize = 1;
+                    while (bounds.outWidth / options.inSampleSize > w * 2 ||
+                           bounds.outHeight / options.inSampleSize > h * 2) {
+                        options.inSampleSize *= 2;
+                    }
+
+                    if (fileName != null) {
+                        java.io.File saved = new java.io.File(
+                            getFilesDir(), "wallpapers/" + fileName);
+                        wallpaper = BitmapFactory.decodeFile(saved.getAbsolutePath(), options);
+                    } else if (uri != null) {
+                        android.net.Uri imageUri = android.net.Uri.parse(uri);
+                        try (java.io.InputStream second =
+                            getContentResolver().openInputStream(imageUri)) {
+                            wallpaper = BitmapFactory.decodeStream(second, null, options);
+                        }
+                    }
+                } catch (Exception e) {
+                    wallpaper = null;
                 }
                 updateWallpaperPalette();
             }
