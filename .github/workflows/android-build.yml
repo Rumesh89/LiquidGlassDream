@@ -1,0 +1,82 @@
+name: Build and publish TV APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        id: build
+        shell: bash
+        run: |
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          gradle --no-daemon assembleDebug -PciVersionCode="${VERSION_CODE}" -PciVersionName="${VERSION_NAME}"
+      - name: Prepare debug build (not installable over current app unless signing keys match)
+        if: ${{ env.SIGNING_KEY_BASE64 == '' }}
+        run: |
+          mkdir -p release-output
+          cp app/build/outputs/apk/debug/app-debug.apk release-output/LiquidGlassDream-debug-build.apk
+      - name: Sign APK with the existing app signing key
+        if: ${{ env.SIGNING_KEY_BASE64 != '' }}
+        run: |
+          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/liquidglass-signing.jks"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/liquidglass-signing.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/LiquidGlassDream.apk" app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p release-output
+          cp "$RUNNER_TEMP/LiquidGlassDream.apk" release-output/LiquidGlassDream.apk
+      - name: Upload debug build artifact
+        if: ${{ env.SIGNING_KEY_BASE64 == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidGlassDream-debug-build
+          path: release-output/LiquidGlassDream-debug-build.apk
+          retention-days: 14
+      - name: Upload signed update artifact
+        if: ${{ env.SIGNING_KEY_BASE64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidGlassDream-update
+          path: release-output/LiquidGlassDream.apk
+          retention-days: 30
+      - name: Publish GitHub Release for TV updater
+        if: ${{ env.SIGNING_KEY_BASE64 != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-build-${{ github.run_number }}
+          name: LiquidGlassDream ${{ steps.build.outputs.version_name }}
+          body: |
+            Automatic TV update build.
+            Version-Code: ${{ steps.build.outputs.version_code }}
+            Commit: ${{ github.sha }}
+          files: release-output/LiquidGlassDream.apk
+          make_latest: true
